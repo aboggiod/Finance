@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Financial Dashboard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px; }
+        .header h1 { font-size: 24px; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .card h2 { margin-bottom: 15px; color: #333; }
+        .btn { padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; background: #667eea; color: white; }
+        .btn:hover { background: #5568d3; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>💰 Financial Dashboard</h1>
+    </div>
+    <div class="container">
+        <div class="card">
+            <h2>Welcome!</h2>
+            <p>Your financial dashboard is ready. Use the API to interact with your data.</p>
+            <p style="margin-top: 10px;"><strong>API Documentation:</strong> See SETUP.md and API_DOCS.md</p>
+            <button class="btn" onclick="logout()">Logout</button>
+        </div>
+        <div class="card">
+            <h2>Quick Links</h2>
+            <ul>
+                <li>Bills: <code>GET /api/v1/bills</code></li>
+                <li>Credit: <code>GET /api/v1/credit</code></li>
+                <li>Analytics: <code>GET /api/v1/analytics/summary</code></li>
+                <li>Plaid: <code>POST /api/v1/plaid/create-link-token</code></li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        function logout() {
+            localStorage.removeItem('access_token');
+            localStorage.removeItem('refresh_token');
+            window.location.href = '/login';
+        }
+
+        // Check if logged in
+        if (!localStorage.getItem('access_token')) {
+            window.location.href = '/login';
+        }
+    </script>
+</body>
+</html>

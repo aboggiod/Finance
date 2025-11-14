@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  web:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_ENV=development
+      - DATABASE_URL=postgresql://finance_user:finance_pass@db:5432/finance_db
+      - REDIS_URL=redis://redis:6379/0
+      - REDIS_ENABLED=True
+    volumes:
+      - .:/app
+      - ./logs:/app/logs
+    depends_on:
+      - db
+      - redis
+    command: python backend/run.py
+
+  db:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_USER=finance_user
+      - POSTGRES_PASSWORD=finance_pass
+      - POSTGRES_DB=finance_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+volumes:
+  postgres_data:
+  redis_data:
