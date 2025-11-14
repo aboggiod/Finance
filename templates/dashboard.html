@@ -1,0 +1,319 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Financial Command Center{% endblock %}
+
+{% block content %}
+
+<!-- SETTINGS BUTTON -->
+<button class="settings-button" onclick="openSettingsModal()" title="Settings">⚙️</button>
+
+<!-- QUICK ACTIONS -->
+<div class="quick-actions">
+    <button onclick="openRecurringIncomeModal()">💰 Recurring Income</button>
+    <button onclick="openCategoriesModal()">📁 Categories</button>
+    <button onclick="resetMonthlyBills()">🔄 Reset Monthly</button>
+    <button onclick="clearPaidBills()">🧹 Clear Paid</button>
+    <button onclick="exportFullDatabase()">📥 Export All</button>
+    <button onclick="importData()">📤 Import Data</button>
+    <button onclick="toggleDarkMode()" id="darkModeBtn">🌙 Dark Mode</button>
+</div>
+
+<script>
+// Initialize dark mode button text on load
+document.addEventListener('DOMContentLoaded', function() {
+    const isDark = document.body.classList.contains('dark-mode');
+    const btn = document.getElementById('darkModeBtn');
+    if (btn) btn.innerHTML = isDark ? '☀️ Light Mode' : '🌙 Dark Mode';
+});
+</script>
+
+<!-- PAST DUE ALERTS -->
+{% if overdue %}
+<div class="alert alert-critical">
+    <h3>🔴 PAST DUE - URGENT</h3>
+    {% for bill in overdue %}
+    <div class="bill-item">
+        <div>
+            <strong>{{ bill.name }}</strong>
+            <span class="status-badge status-overdue">OVERDUE</span>
+        </div>
+        <div>
+            <strong>{{ bill.amount|currency }}</strong>
+            {% if bill.due_date %}
+            <small>(Due: {{ bill.due_date|date_format }})</small>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<!-- PAST DUE INSTANCES -->
+{% if past_due_instances %}
+<div class="alert alert-critical">
+    <h3>🔴 PAST DUE INSTANCES</h3>
+    <div style="font-size: 14px; margin-bottom: 15px; opacity: 0.9;">
+        Multiple months past due - managed separately
+    </div>
+    {% for instance in past_due_instances %}
+    <div class="bill-item" style="background: rgba(255,255,255,0.1); padding: 10px; border-radius: 4px; margin-bottom: 8px;">
+        <div>
+            <strong>{{ instance.item_name }}</strong> - {{ instance.period }}
+            <span class="status-badge status-overdue" style="margin-left: 10px;">{{ instance.item_type|upper }}</span>
+        </div>
+        <div>
+            <strong>{{ instance.amount|currency }}</strong>
+        </div>
+    </div>
+    {% endfor %}
+    <div style="margin-top: 15px; padding: 15px; background: rgba(0,0,0,0.2); border-radius: 6px;">
+        <strong>Total Past Due: {{ past_due_instances|sum(attribute='amount')|currency }}</strong>
+    </div>
+</div>
+{% endif %}
+
+<!-- WELLS FARGO BALANCE -->
+<div class="balance-card">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <div class="balance-label">WELLS FARGO CHECKING</div>
+        <button onclick="updateBalance()" class="icon-button" title="Update Balance">
+            ✏️
+        </button>
+    </div>
+    {% if account %}
+    <div class="balance-amount">{{ account.available|currency }}</div>
+    <div style="margin-top: 20px; opacity: 0.8; font-size: 12px;">
+        Available Balance (Actual: {{ account.balance|currency }}, Cushion: {{ settings.cushion_amount|currency }})
+    </div>
+    <div style="margin-top: 10px; opacity: 0.8; font-size: 12px;">
+        Last updated: {{ account.last_updated }}
+    </div>
+    {% else %}
+    <div class="balance-amount">$0.00</div>
+    <div style="margin-top: 10px;">⚠️ Balance not set</div>
+    {% endif %}
+</div>
+
+<!-- UPCOMING CHECKPOINTS -->
+<div class="card">
+    <h2>📅 Upcoming Checkpoints</h2>
+    {% for checkpoint in checkpoints %}
+    <div class="checkpoint-card {{ checkpoint.status }}">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <div>
+                <h3>{{ checkpoint.date|date_format }}</h3>
+                <small>{{ checkpoint.days_away }} days away</small><br>
+                <small style="opacity: 0.7;">Covers bills from {{ checkpoint.date|date_format }} to {{ checkpoint.period_end|date_format }}</small>
+            </div>
+        </div>
+        
+        <!-- Full Breakdown -->
+        <div style="padding: 15px; background: rgba(255,255,255,0.5); border-radius: 8px; margin-bottom: 15px;">
+            <div style="display: flex; justify-content: space-between; padding: 8px 0;">
+                <span>Bills this period:</span>
+                <strong style="color: #e74c3c;">{{ checkpoint.total_bills|currency }}</strong>
+            </div>
+            
+            {% if checkpoint.period_paychecks %}
+            <div style="padding: 8px 0; border-top: 1px solid rgba(0,0,0,0.1);">
+                <div style="display: flex; justify-content: space-between;">
+                    <span>Drew's paychecks:</span>
+                    <strong style="color: #27ae60;">{{ checkpoint.period_income|currency }}</strong>
+                </div>
+                {% for paycheck in checkpoint.period_paychecks %}
+                <div style="font-size: 12px; opacity: 0.8; margin-left: 20px; margin-top: 4px;">
+                    • {{ paycheck.source }}: {{ paycheck.amount|currency }} ({{ paycheck.date|date_format }})
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div style="padding: 8px 0; border-top: 1px solid rgba(0,0,0,0.1);">
+                <div style="display: flex; justify-content: space-between;">
+                    <span>Drew's paychecks:</span>
+                    <strong>$0.00</strong>
+                </div>
+            </div>
+            {% endif %}
+            
+            <div style="padding: 10px 0; border-top: 2px solid rgba(0,0,0,0.2); margin-top: 5px; font-weight: bold;">
+                {% if checkpoint.mom_needs > 0 %}
+                <div style="display: flex; justify-content: space-between; color: #e74c3c; margin-bottom: 5px;">
+                    <span>Mom needs to add by {{ checkpoint.deadline|date_format }}:</span>
+                    <span>{{ checkpoint.mom_needs|currency }}</span>
+                </div>
+                {% else %}
+                <div style="color: #27ae60;">✅ Drew's paychecks cover all bills this period</div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <details style="margin-top: 10px;">
+            <summary style="cursor: pointer; font-weight: bold;">View {{ checkpoint.bills|length }} bills due</summary>
+            <div style="margin-top: 10px;">
+                {% for bill in checkpoint.bills %}
+                <div class="bill-item">
+                    <div>
+                        {{ bill.name }}
+                        <small style="opacity: 0.7;">({{ bill.calculated_due_date|date_format }})</small>
+                    </div>
+                    <div><strong>{{ bill.amount|currency }}</strong></div>
+                </div>
+                {% endfor %}
+            </div>
+        </details>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="grid">
+    <!-- UPCOMING INCOME -->
+    <div class="card">
+        <h2>💵 Upcoming Income</h2>
+        {% if upcoming_income %}
+        {% for income in upcoming_income %}
+        <div class="bill-item">
+            <div>
+                <strong>{{ income.source }}</strong><br>
+                <small>{{ income.date_expected|date_format }}</small>
+            </div>
+            <div><strong>{{ income.amount|currency }}</strong></div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <p>No upcoming income scheduled</p>
+        {% endif %}
+        
+        <!-- Add Contribution Button -->
+        <button onclick="addIncome()" class="add-button" style="margin-top: 20px; width: 100%;">
+            + Record Mom's Contribution
+        </button>
+        
+        <!-- Recent Contributions -->
+        {% if recent_income %}
+        <div style="margin-top: 20px; padding: 15px; background: #d5f4e6; border-radius: 8px;">
+            <h3 style="font-size: 14px; margin-bottom: 10px;">Recent Contributions (Last 30 days)</h3>
+            {% for income in recent_income %}
+            <div class="bill-item" style="border-bottom-color: #27ae60;">
+                <div>
+                    <strong>{{ income.source }}</strong><br>
+                    <small>{{ income.date_received|date_format }}</small>
+                </div>
+                <div><strong style="color: #27ae60;">+{{ income.amount|currency }}</strong></div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+    
+    <!-- CREDIT SNAPSHOT -->
+    <div class="card">
+        <h2>💳 Credit Snapshot</h2>
+        {% if utilization %}
+        <div class="metric-card">
+            <div class="big-number" style="color: {% if utilization.utilization_percent >= 70 %}#e74c3c{% elif utilization.utilization_percent >= 30 %}#f39c12{% else %}#27ae60{% endif %};">
+                {{ utilization.utilization_percent }}%
+            </div>
+            <div>Overall Utilization</div>
+            <div class="utilization-bar" style="margin: 20px 0;">
+                <div class="utilization-fill {% if utilization.utilization_percent >= 70 %}utilization-critical{% elif utilization.utilization_percent >= 30 %}utilization-warning{% else %}utilization-good{% endif %}" 
+                     style="width: {{ utilization.utilization_percent }}%;"></div>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-top: 15px;">
+                <div>
+                    <small>Balance</small>
+                    <div style="font-weight: bold;">{{ utilization.total_balance|currency }}</div>
+                </div>
+                <div>
+                    <small>Limit</small>
+                    <div style="font-weight: bold;">{{ utilization.total_limit|currency }}</div>
+                </div>
+            </div>
+        </div>
+        <a href="{{ url_for('credit_overview') }}" class="btn btn-primary" style="width: 100%; text-align: center; display: block; margin-top: 15px;">
+            View All Credit Accounts
+        </a>
+        {% else %}
+        <p>No credit data available</p>
+        {% endif %}
+    </div>
+    
+    <!-- MONTHLY OBLIGATIONS -->
+    <div class="card">
+        <h2>📊 Monthly Obligations</h2>
+        <div class="metric-card">
+            <div class="big-number">{{ total_monthly|currency }}</div>
+            <div>Total Monthly Expenses</div>
+            <div style="margin-top: 20px; padding: 15px; background: #f8f9fa; border-radius: 4px;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
+                    <span>Your income:</span>
+                    <strong>{{ settings.monthly_income|currency }}</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between; padding-top: 10px; border-top: 2px solid #ddd;">
+                    <span><strong>Mom covers:</strong></span>
+                    <strong style="color: #e74c3c;">{{ (total_monthly - settings.monthly_income)|currency }}</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- TAX STATUS -->
+<div class="card">
+    <h2>📋 Tax Obligations</h2>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+        <div style="padding: 20px; background: #fee; border-radius: 8px; border-left: 4px solid #e74c3c;">
+            <h3>2025 County/City Tax</h3>
+            <div style="font-size: 32px; font-weight: bold; margin: 10px 0;">$3,900.00</div>
+            <div style="margin-top: 10px;">
+                <div style="color: #666;">Base Amount: $3,900.00</div>
+                <div style="color: #e74c3c;">Interest (1%/mo): ${{ '{:.2f}'.format(tax_interest) }}</div>
+                <div style="font-weight: bold; margin-top: 5px;">
+                    Total Due: ${{ '{:.2f}'.format(tax_total) }}
+                </div>
+            </div>
+            <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #e0e0e0;">
+                <strong>Due Date: December 31, 2025</strong>
+            </div>
+        </div>
+        <div style="padding: 20px; background: #efe; border-radius: 8px; border-left: 4px solid #27ae60;">
+            <h3>2025 School Tax</h3>
+            <div style="font-size: 32px; font-weight: bold; margin: 10px 0; color: #27ae60;">$3,900.00</div>
+            <div style="margin-top: 10px; color: #27ae60;">
+                <strong>✓ PAID IN FULL</strong>
+            </div>
+            <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #e0e0e0;">
+                <span style="color: #666;">Paid on schedule</span>
+            </div>
+        </div>
+    </div>
+    <div style="margin-top: 20px; padding: 15px; background: #f8f9fa; border-radius: 8px;">
+        <strong>Annual Tax Planning</strong>
+        <div style="margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px;">
+            <div>
+                <div style="color: #666;">County/City (Annual)</div>
+                <strong>~$3,900</strong>
+            </div>
+            <div>
+                <div style="color: #666;">School (Annual)</div>
+                <strong>~$3,900</strong>
+            </div>
+            <div>
+                <div style="color: #666;">Total Annual</div>
+                <strong>~$7,800</strong>
+            </div>
+        </div>
+    </div>
+</div>
+            <div><strong>Due: December 1, 2025</strong></div>
+            <div style="margin-top: 10px; font-size: 14px;">1% interest monthly if not paid by due date</div>
+        </div>
+        <div style="padding: 20px; background: #ffeaa7; border-radius: 8px; border-left: 4px solid #f39c12;">
+            <h3>Back Taxes (2022-2024)</h3>
+            <div style="font-size: 32px; font-weight: bold; margin: 10px 0;">$38,169.44</div>
+            <div><strong>Payment plan to be negotiated</strong></div>
+            <div style="margin-top: 10px; font-size: 14px;">Estimated ~$1,060/month for 3 years after Dec 1 payment</div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
